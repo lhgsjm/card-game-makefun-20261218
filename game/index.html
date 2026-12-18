@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glasshouse Gambit — a botanical card duel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root{
+    --ink:#17301f; --leaf:#2e7d4f; --leaf2:#57a773; --gold:#e9b44c; --rose:#c94f6d;
+    --cream:#fdf6e3; --glass:rgba(255,255,255,.55); --shadow:0 6px 18px rgba(23,48,31,.25);
+  }
+  html,body{ height:100%; }
+  body{
+    font-family: Georgia, "Times New Roman", serif; color:var(--ink); overflow:hidden;
+    background:
+      radial-gradient(ellipse 90% 55% at 50% -10%, rgba(255,244,190,.95), rgba(255,244,190,0) 60%),
+      linear-gradient(180deg,#bfe3c8 0%, #8fc7a0 34%, #5d9c72 62%, #3c7350 100%);
+  }
+  /* glasshouse arches */
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.20) 0 3px, transparent 3px 160px),
+      repeating-radial-gradient(circle at 50% -30%, transparent 0 240px, rgba(255,255,255,.16) 240px 244px);
+  }
+  #app{ position:relative; max-width:1240px; height:100vh; margin:0 auto; padding:8px 14px 6px;
+        display:flex; flex-direction:column; gap:5px; }
+  header{ display:flex; align-items:center; gap:12px; height:36px; }
+  h1{ font-size:24px; letter-spacing:.5px; color:#123c24; text-shadow:0 1px 0 rgba(255,255,255,.7); white-space:nowrap; }
+  h1 .g{ color:var(--rose); }
+  #intent{ flex:1; text-align:center; font-style:italic; font-size:16px; background:var(--glass);
+           border:1px solid rgba(46,125,79,.45); border-radius:999px; padding:5px 14px; box-shadow:var(--shadow); }
+  #intent b{ color:#8a5a00; }
+  .btn{ font-family:inherit; cursor:pointer; border:2px solid #1e5636; background:linear-gradient(180deg,#fff8e1,#f3dfae);
+        color:var(--ink); border-radius:999px; padding:5px 14px; font-size:14px; font-weight:bold; box-shadow:var(--shadow); }
+  .btn:hover{ filter:brightness(1.06); }
+  .btn:disabled{ opacity:.45; cursor:default; }
+  #round{ font-weight:bold; background:rgba(23,48,31,.75); color:#ffe9a8; border-radius:999px; padding:5px 12px; font-size:14px; white-space:nowrap; }
+
+  .hero{ display:flex; align-items:center; gap:12px; height:46px; padding:0 14px;
+         background:linear-gradient(90deg, rgba(255,255,255,.65), rgba(255,255,255,.25));
+         border:1px solid rgba(46,125,79,.4); border-radius:14px; box-shadow:var(--shadow); }
+  .hero .face{ font-size:32px; line-height:1; }
+  .hero .name{ font-size:19px; font-weight:bold; }
+  .hero .title{ font-size:12px; font-style:italic; opacity:.75; }
+  .hpbar{ flex:1; height:16px; background:rgba(23,48,31,.25); border-radius:999px; overflow:hidden; border:1px solid rgba(23,48,31,.35); }
+  .hpfill{ height:100%; background:linear-gradient(90deg,#d96a7f,var(--rose)); transition:width .45s; }
+  .hero.you .hpfill{ background:linear-gradient(90deg,var(--leaf2),var(--leaf)); }
+  .hpnum{ font-size:20px; font-weight:bold; min-width:86px; text-align:right; }
+  .deckinfo{ font-size:13px; opacity:.8; min-width:96px; text-align:right; }
+
+  .beds{ display:flex; gap:14px; justify-content:center; }
+  .bed{ width:330px; height:118px; border-radius:16px; position:relative; cursor:pointer;
+        background:linear-gradient(180deg, rgba(255,255,255,.35), rgba(90,60,30,.35)), repeating-linear-gradient(0deg,#7a5230 0 14px,#6b4727 14px 28px);
+        border:3px solid rgba(70,45,20,.65); box-shadow:inset 0 4px 14px rgba(0,0,0,.35), var(--shadow);
+        display:flex; align-items:center; justify-content:center; }
+  .bed .bedname{ position:absolute; top:4px; left:10px; font-size:11px; letter-spacing:2px; color:#ffe9c9; text-transform:uppercase; }
+  .bed.empty-slot .soil{ font-size:30px; opacity:.55; }
+  .bed.targetable{ outline:3px dashed var(--gold); outline-offset:-6px; }
+  .bed.targetable:hover{ filter:brightness(1.15); }
+  .bed.hit{ animation:shake .35s; }
+  .hero.hit{ animation:shake .35s; box-shadow:0 0 0 3px var(--rose), var(--shadow); }
+  @keyframes shake{ 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+
+  .unit{ width:300px; height:96px; border-radius:13px; padding:6px 10px; display:flex; gap:10px; align-items:center;
+         background:linear-gradient(160deg,#fffdf4,#eef6df); border:2px solid var(--leaf); box-shadow:var(--shadow); position:relative; }
+  .unit.enemy{ border-color:var(--rose); background:linear-gradient(160deg,#fff8f6,#fbe9e4); }
+  .unit .art{ font-size:52px; line-height:1; filter:drop-shadow(0 3px 3px rgba(0,0,0,.25)); }
+  .unit .info{ flex:1; min-width:0; }
+  .unit .uname{ font-weight:bold; font-size:16px; white-space:nowrap; overflow:hidden; }
+  .unit .utext{ font-size:12px; font-style:italic; opacity:.85; line-height:1.25; }
+  .unit .companion{ color:#8a5a00; font-weight:bold; font-style:normal; }
+  .unit .uhpbar{ height:8px; background:rgba(23,48,31,.2); border-radius:99px; margin-top:4px; overflow:hidden; }
+  .unit .uhpfill{ height:100%; background:var(--leaf2); transition:width .4s; }
+  .unit.enemy .uhpfill{ background:#d96a7f; }
+  .stats{ display:flex; flex-direction:column; gap:5px; }
+  .orb{ width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+        font-weight:bold; font-size:17px; color:#fff; border:2px solid rgba(255,255,255,.85); box-shadow:var(--shadow); }
+  .orb.atk{ background:radial-gradient(circle at 35% 30%, #f6c453, #c77b12); }
+  .orb.hp{ background:radial-gradient(circle at 35% 30%, #e57b93, #b03a55); }
+  .orb.boosted{ box-shadow:0 0 0 3px var(--gold), var(--shadow); }
+
+  #midbar{ display:flex; align-items:center; gap:12px; height:40px; }
+  #sun{ font-size:17px; font-weight:bold; background:var(--glass); border:1px solid rgba(46,125,79,.45);
+        border-radius:999px; padding:5px 14px; box-shadow:var(--shadow); white-space:nowrap; }
+  #sun .pip{ color:#d9a514; font-size:19px; letter-spacing:2px; }
+  #sun .pip .off{ color:rgba(23,48,31,.25); }
+  #hint{ flex:1; text-align:center; font-style:italic; font-size:14px; opacity:.9; }
+  #endturn{ font-size:17px; padding:8px 26px; background:linear-gradient(180deg,#ffe9a8,var(--gold)); }
+
+  #hand{ display:flex; gap:10px; justify-content:center; align-items:flex-end; height:186px; padding-top:6px; }
+  .card{ width:152px; height:178px; border-radius:14px; padding:7px 9px; cursor:pointer; position:relative; flex:none;
+         background:linear-gradient(165deg,#fffdf4 55%,#e7f2d8); border:2px solid var(--leaf);
+         box-shadow:var(--shadow); transition:transform .15s, box-shadow .15s; display:flex; flex-direction:column; }
+  .card.spell{ background:linear-gradient(165deg,#fffdf4 55%,#f7e3ec); border-color:var(--rose); }
+  .card:hover{ transform:translateY(-8px); }
+  .card.selected{ transform:translateY(-14px); box-shadow:0 0 0 3px var(--gold), 0 14px 24px rgba(23,48,31,.35); }
+  .card.unaffordable{ opacity:.55; filter:grayscale(.4); }
+  .card .cost{ position:absolute; top:-9px; left:-9px; width:36px; height:36px; border-radius:50%;
+               background:radial-gradient(circle at 35% 30%, #ffe27a, #d9a514); border:2px solid #fff;
+               display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:17px; box-shadow:var(--shadow); }
+  .card .key{ position:absolute; top:4px; right:8px; font-size:11px; opacity:.55; font-weight:bold; }
+  .card .cart{ font-size:44px; text-align:center; line-height:1.15; filter:drop-shadow(0 3px 3px rgba(0,0,0,.22)); }
+  .card .cname{ font-weight:bold; font-size:15px; text-align:center; line-height:1.1; }
+  .card .ctype{ font-size:10px; letter-spacing:2px; text-transform:uppercase; text-align:center; opacity:.65; margin:2px 0; }
+  .card .ctext{ font-size:12px; text-align:center; font-style:italic; line-height:1.3; flex:1; }
+  .card .cstats{ display:flex; justify-content:space-between; }
+  .card .orb{ width:32px; height:32px; font-size:15px; }
+  .card .rarity{ text-align:center; font-size:11px; color:#b8860b; letter-spacing:3px; }
+
+  #log{ height:24px; text-align:center; font-size:14px; font-style:italic;
+        background:rgba(23,48,31,.55); color:#fdf6e3; border-radius:999px; padding:3px 16px;
+        white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  .overlay{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; z-index:10;
+            background:radial-gradient(ellipse at 50% 40%, rgba(255,248,220,.88), rgba(28,66,42,.78)); }
+  .overlay.hidden{ display:none; }
+  .panel{ max-width:640px; width:92%; text-align:center; background:linear-gradient(170deg,#fffdf4,#eef6df);
+          border:3px solid var(--leaf); border-radius:24px; padding:28px 38px; box-shadow:0 24px 60px rgba(0,0,0,.4); }
+  .panel .big{ font-size:64px; line-height:1.1; }
+  .panel h2{ font-size:42px; color:#123c24; margin:4px 0; }
+  .panel h2 .g{ color:var(--rose); }
+  .panel p{ font-size:16px; line-height:1.5; margin:8px 0; }
+  .panel .rules{ text-align:left; font-size:15px; line-height:1.55; margin:12px auto; max-width:520px; }
+  .panel .btn{ font-size:20px; padding:10px 38px; margin-top:10px; background:linear-gradient(180deg,#ffe9a8,var(--gold)); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🌿 Glasshouse <span class="g">Gambit</span></h1>
+    <div id="intent">Intent: —</div>
+    <div id="round">Round 1 / 14</div>
+    <button class="btn" id="soundbtn" title="Toggle sound">🔊 Sound</button>
+    <button class="btn" id="restartbtn" title="Restart the duel">↻ Restart</button>
+  </header>
+
+  <div class="hero" id="enemyhero"></div>
+  <div class="beds" id="enemybeds"></div>
+  <div class="beds" id="playerbeds"></div>
+  <div class="hero you" id="playerhero"></div>
+
+  <div id="midbar">
+    <div id="sun"></div>
+    <div id="hint">Pick a card, then a garden bed. Keys 1–7 select, Q/W/E plant, Enter ends turn.</div>
+    <button class="btn" id="endturn">End Turn ⏎</button>
+  </div>
+  <div id="hand"></div>
+  <div id="log">Welcome to the glasshouse.</div>
+</div>
+
+<div class="overlay" id="title">
+  <div class="panel">
+    <div class="big">🌻🦉🌹</div>
+    <h2>Glasshouse <span class="g">Gambit</span></h2>
+    <p>Madame Bramble, rival head gardener, has challenged you for the
+       golden watering can. Out-grow her in the three garden beds!</p>
+    <div class="rules">
+      ☀️ Spend <b>sunlight</b> (3 growing to 6 per round) to plant cards in the
+         <b>West, Centre and East beds</b> or cast garden spells.<br>
+      ⚔️ At end of turn your plants strike the bed opposite — or Madame herself
+         if it is empty. Her plants answer in kind.<br>
+      🌿 <b>Companion planting:</b> identical neighbours gain +1 attack.<br>
+      🦉 Watch her <b>Intent</b> at the top — she telegraphs her next move.<br>
+      🏆 Reduce her from 24 HP to 0, or lead on HP after round 14.
+    </div>
+    <button class="btn" id="beginbtn">🌱 Begin the Duel</button>
+    <p style="font-size:13px;opacity:.7">Mouse or keys 1–7 · Q/W/E · Enter. Fully offline, one file.</p>
+  </div>
+</div>
+
+<div class="overlay hidden" id="endcard">
+  <div class="panel">
+    <div class="big" id="endemoji">🏆</div>
+    <h2 id="endtitle">Victory!</h2>
+    <p id="endtext"></p>
+    <button class="btn" id="againbtn">↻ Play Again</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* Glasshouse Gambit — an original botanical card duel in one offline file.
+   You vs Madame Bramble across three garden beds. Seeded RNG via ?seed=,
+   screenshot staging via ?shot=start|play|win|loss. No network, no assets. */
+
+// ---------- seeded RNG ----------
+const params = new URLSearchParams(location.search);
+let rngState = (parseInt(params.get("seed") || "7", 10) >>> 0) || 7;
+function rnd(){ rngState |= 0; rngState = (rngState + 0x6D2B79F5) | 0;
+  let t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+function shuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+// ---------- card pool (15 original cards) ----------
+const CARDS = {
+  sprout:   { name:"Sprout Sprite",    emoji:"🌱", cost:1, type:"plant", atk:1, hp:2, rarity:1,
+              text:"On plant: heal your hero 1.", onPlant:"healHero1" },
+  mint:     { name:"Mint Runner",      emoji:"🍃", cost:2, type:"plant", atk:3, hp:2, rarity:1,
+              text:"Fast, fresh, fearless." },
+  prickle:  { name:"Prickle Pear",     emoji:"🌵", cost:2, type:"plant", atk:1, hp:4, rarity:1,
+              text:"Thorns 1: attackers take 1 back.", thorns:1 },
+  fern:     { name:"Old Fern",         emoji:"🌿", cost:3, type:"plant", atk:3, hp:4, rarity:2,
+              text:"Older than the glasshouse itself." },
+  sundew:   { name:"Sundew Snapper",   emoji:"🪷", cost:3, type:"plant", atk:4, hp:2, rarity:2,
+              text:"It smiles. Then it snaps." },
+  sunflower:{ name:"Sunflower Sage",   emoji:"🌻", cost:3, type:"plant", atk:2, hp:4, rarity:2,
+              text:"On plant: +1 ☀ next round.", onPlant:"sunNext" },
+  rose:     { name:"Rose Duelist",     emoji:"🌹", cost:4, type:"plant", atk:4, hp:5, rarity:2,
+              text:"On plant: heal neighbours 2.", onPlant:"healNeighbours" },
+  orchid:   { name:"Moonpetal Orchid", emoji:"🌸", cost:4, type:"plant", atk:3, hp:6, rarity:3,
+              text:"On plant: heal your hero 2.", onPlant:"healHero2" },
+  cactus:   { name:"Cactus Knight",    emoji:"🏜️", cost:5, type:"plant", atk:5, hp:6, rarity:3,
+              text:"Thorns 1. Sworn to the dry beds.", thorns:1 },
+  treant:   { name:"Elder Treant",     emoji:"🌳", cost:6, type:"plant", atk:6, hp:8, rarity:3,
+              text:"Thorns 1. The beds remember him.", thorns:1 },
+  rain:     { name:"Rain Shower",      emoji:"🌧️", cost:2, type:"spell", rarity:1,
+              text:"Heal all your plants 3 and your hero 2.", spell:"rain" },
+  shears:   { name:"Pruning Shears",   emoji:"✂️", cost:3, type:"spell", rarity:2,
+              text:"Deal 4 damage to an enemy plant. Pick its bed.", spell:"shears", targeted:true },
+  seeds:    { name:"Seed Packet",      emoji:"🎁", cost:2, type:"spell", rarity:1,
+              text:"Draw 2 cards.", spell:"draw" },
+  shade:    { name:"Shade Cloth",      emoji:"⛱️", cost:2, type:"spell", rarity:2,
+              text:"Enemy plants get −2 attack.", spell:"shade" },
+  pollen:   { name:"Golden Pollen",    emoji:"✨", cost:3, type:"spell", rarity:2,
+              text:"Your plants get +2 attack.", spell:"pollen" },
+};
+const DECK_RECIPE = ["sprout","sprout","mint","mint","prickle","prickle","fern","fern",
+  "sundew","sunflower","sunflower","rose","orchid","cactus","treant",
+  "rain","shears","shears","seeds","shade","pollen"];
+const BED_NAMES = ["West", "Centre", "East"];
+const MAX_ROUND = 14, START_HP = 24;
+
+// ---------- state ----------
+let S;
+function newSide(){ return { hp:START_HP, beds:[null,null,null], hand:[], deck:shuffle(DECK_RECIPE.slice()),
+                             sun:0, maxSun:3, bonusNext:0 }; }
+function freshState(){
+  S = { round:1, you:newSide(), foe:newSide(), selected:-1, busy:false, over:false, intent:"—" };
+  for (let i = 0; i < 4; i++){ drawCard(S.you); drawCard(S.foe); }
+  startPlayerRound(true);
+}
+function drawCard(side){ if (side.deck.length && side.hand.length < 7) side.hand.push(side.deck.pop()); }
+function makeUnit(id){ const c = CARDS[id];
+  return { id, name:c.name, emoji:c.emoji, text:c.text, atk:c.atk, hp:c.hp, maxHp:c.hp, thorns:c.thorns || 0 }; }
+function companionBonus(side, i){ const u = side.beds[i]; if (!u) return 0;
+  let b = 0; for (const j of [i-1, i+1]) if (side.beds[j] && side.beds[j].id === u.id) b++;
+  return b; }
+function effAtk(side, i){ const u = side.beds[i]; return u ? Math.max(0, u.atk + companionBonus(side, i)) : 0; }
+
+// ---------- sound (tiny WebAudio beeps, toggleable) ----------
+let soundOn = true, audioCtx = null;
+function beep(freq, dur){
+  if (!soundOn) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + (dur || 0.12));
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + (dur || 0.12));
+  } catch (e) { /* audio is optional */ }
+}
+
+// ---------- rendering ----------
+const $ = id => document.getElementById(id);
+function log(msg){ $("log").textContent = msg; }
+function heroHTML(face, name, title, side){
+  const pct = Math.max(0, Math.round(100 * side.hp / START_HP));
+  return `<div class="face">${face}</div>
+    <div><div class="name">${name}</div><div class="title">${title}</div></div>
+    <div class="hpbar"><div class="hpfill" style="width:${pct}%"></div></div>
+    <div class="hpnum">❤️ ${side.hp} / ${START_HP}</div>
+    <div class="deckinfo">🂠 deck ${side.deck.length} · hand ${side.hand.length}</div>`;
+}
+function unitHTML(side, i, enemy){
+  const u = side.beds[i], bonus = companionBonus(side, i), atk = effAtk(side, i);
+  const pct = Math.max(0, Math.round(100 * u.hp / u.maxHp));
+  return `<div class="unit${enemy ? " enemy" : ""}">
+    <div class="art">${u.emoji}</div>
+    <div class="info"><div class="uname">${u.name}</div>
+      <div class="utext">${u.text}${bonus ? ` <span class="companion">🌿 companion +${bonus} atk</span>` : ""}</div>
+      <div class="uhpbar"><div class="uhpfill" style="width:${pct}%"></div></div></div>
+    <div class="stats"><div class="orb atk${bonus ? " boosted" : ""}" title="Attack">⚔${atk}</div>
+      <div class="orb hp" title="Health">♥${u.hp}</div></div></div>`;
+}
+function bedsHTML(side, enemy){
+  return side.beds.map((u, i) => {
+    const sel = S.selected >= 0 ? CARDS[S.you.hand[S.selected]] : null;
+    let target = false;
+    if (!S.busy && !S.over && sel){
+      if (!enemy && sel.type === "plant" && !u) target = true;
+      if (enemy && sel.spell === "shears" && u) target = true;
+    }
+    return `<div class="bed${u ? "" : " empty-slot"}${target ? " targetable" : ""}" data-side="${enemy ? "foe" : "you"}" data-bed="${i}">
+      <div class="bedname">${BED_NAMES[i]} bed</div>
+      ${u ? unitHTML(side, i, enemy) : `<div class="soil">🟤🌱🟤</div>`}</div>`;
+  }).join("");
+}
+function handHTML(){
+  return S.you.hand.map((id, i) => {
+    const c = CARDS[id], afford = c.cost <= S.you.sun;
+    return `<div class="card${c.type === "spell" ? " spell" : ""}${i === S.selected ? " selected" : ""}${afford ? "" : " unaffordable"}" data-card="${i}">
+      <div class="cost" title="Sunlight cost">${c.cost}☀</div><div class="key">${i + 1}</div>
+      <div class="cart">${c.emoji}</div><div class="cname">${c.name}</div>
+      <div class="ctype">${c.type === "plant" ? "🌿 Plant" : "✨ Spell"}</div>
+      <div class="ctext">${c.text}</div>
+      <div class="rarity">${"★".repeat(c.rarity)}</div>
+      ${c.type === "plant" ? `<div class="cstats"><div class="orb atk">⚔${c.atk}</div><div class="orb hp">♥${c.hp}</div></div>` : ""}
+    </div>`;
+  }).join("");
+}
+function render(){
+  $("enemyhero").innerHTML = heroHTML("🦉", "Madame Bramble", "rival head gardener", S.foe);
+  $("playerhero").innerHTML = heroHTML("🧑‍🌾", "You", "challenger for the golden watering can", S.you);
+  $("enemybeds").innerHTML = bedsHTML(S.foe, true);
+  $("playerbeds").innerHTML = bedsHTML(S.you, false);
+  $("hand").innerHTML = handHTML();
+  $("round").textContent = `Round ${Math.min(S.round, MAX_ROUND)} / ${MAX_ROUND}`;
+  $("intent").innerHTML = `🦉 Intent: <b>${S.intent}</b>`;
+  const pips = Array.from({length:S.you.maxSun}, (_, i) =>
+    i < S.you.sun ? "☀" : `<span class="off">☀</span>`).join("");
+  $("sun").innerHTML = `Sunlight <span class="pip">${pips}</span> ${S.you.sun}/${S.you.maxSun}`;
+  $("endturn").disabled = S.busy || S.over;
+  document.querySelectorAll(".card").forEach(el =>
+    el.addEventListener("click", () => selectCard(parseInt(el.dataset.card, 10))));
+  document.querySelectorAll(".bed").forEach(el =>
+    el.addEventListener("click", () => clickBed(el.dataset.side, parseInt(el.dataset.bed, 10))));
+}
+
+// ---------- core actions ----------
+function applyOnPlant(side, i, who){
+  const u = side.beds[i], c = CARDS[u.id];
+  if (c.onPlant === "healHero1"){ side.hp = Math.min(START_HP, side.hp + 1); log(`${who} ${u.name} mends its gardener for 1.`); }
+  if (c.onPlant === "healHero2"){ side.hp = Math.min(START_HP, side.hp + 2); log(`${who} ${u.name} mends its gardener for 2.`); }
+  if (c.onPlant === "sunNext"){ side.bonusNext += 1; log(`${who} ${u.name} stores sunshine: +1 ☀ next round.`); }
+  if (c.onPlant === "healNeighbours"){
+    for (const j of [i-1, i+1]){ const n = side.beds[j];
+      if (n) n.hp = Math.min(n.maxHp, n.hp + 2); }
+    log(`${who} ${u.name} perfumes the neighbours: heal 2.`);
+  }
+}
+function plantCard(side, handIdx, bedIdx, who){
+  const id = side.hand[handIdx], c = CARDS[id];
+  side.hand.splice(handIdx, 1); side.sun -= c.cost;
+  side.beds[bedIdx] = makeUnit(id);
+  log(`${who} plants ${c.emoji} ${c.name} in the ${BED_NAMES[bedIdx]} bed.`);
+  beep(who === "You" ? 660 : 440);
+  applyOnPlant(side, bedIdx, who);
+}
+function castSpell(side, foeSide, handIdx, targetBed, who){
+  const id = side.hand[handIdx], c = CARDS[id];
+  side.hand.splice(handIdx, 1); side.sun -= c.cost;
+  if (c.spell === "rain"){
+    side.beds.forEach(u => { if (u) u.hp = Math.min(u.maxHp, u.hp + 3); });
+    side.hp = Math.min(START_HP, side.hp + 2);
+    log(`${who} calls a 🌧️ Rain Shower: plants +3, hero +2.`);
+  } else if (c.spell === "shears"){
+    const u = foeSide.beds[targetBed];
+    if (u){ u.hp -= 4; log(`${who} snips ✂️ ${u.name} for 4.`); if (u.hp <= 0){ foeSide.beds[targetBed] = null; log(`${u.name} is composted.`); } }
+  } else if (c.spell === "draw"){ drawCard(side); drawCard(side); log(`${who} opens a 🎁 Seed Packet: draw 2.`); }
+  else if (c.spell === "shade"){ foeSide.beds.forEach(u => { if (u) u.atk = Math.max(0, u.atk - 2); });
+    log(`${who} drapes ⛱️ Shade Cloth: enemy plants −2 attack.`); }
+  else if (c.spell === "pollen"){ side.beds.forEach(u => { if (u) u.atk += 2; });
+    log(`${who} scatters ✨ Golden Pollen: plants +2 attack.`); }
+  beep(who === "You" ? 880 : 520, 0.16);
+}
+function selectCard(i){
+  if (S.busy || S.over) return;
+  const c = CARDS[S.you.hand[i]];
+  if (!c) return;
+  if (c.cost > S.you.sun){ log(`Not enough sunlight for ${c.name} (needs ${c.cost}☀).`); beep(200); return; }
+  if (c.type === "spell" && !c.targeted){
+    S.selected = -1; castSpell(S.you, S.foe, i, -1, "You"); render(); return;
+  }
+  S.selected = (S.selected === i) ? -1 : i;
+  log(S.selected >= 0
+    ? (c.type === "plant" ? `Plant ${c.emoji} ${c.name} where? Pick an empty bed (Q/W/E).`
+                          : `✂️ Pruning Shears: pick an enemy plant to snip.`)
+    : "Selection cleared.");
+  beep(740, 0.06); render();
+}
+function clickBed(sideName, bedIdx){
+  if (S.busy || S.over || S.selected < 0) return;
+  const c = CARDS[S.you.hand[S.selected]];
+  if (sideName === "you" && c.type === "plant"){
+    if (S.you.beds[bedIdx]){ log("That bed is already planted."); return; }
+    plantCard(S.you, S.selected, bedIdx, "You"); S.selected = -1;
+    const bonus = companionBonus(S.you, bedIdx);
+    if (bonus) log(`🌿 Companion planting! ${S.you.beds[bedIdx].name} gains +${bonus} attack from its twin neighbour.`);
+    render();
+  } else if (sideName === "foe" && c.spell === "shears"){
+    if (!S.foe.beds[bedIdx]){ log("No enemy plant there to snip."); return; }
+    castSpell(S.you, S.foe, S.selected, bedIdx, "You"); S.selected = -1; render();
+  }
+}
+
+// ---------- combat ----------
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function attackPhase(side, foeSide, who){
+  for (let i = 0; i < 3; i++){
+    const u = side.beds[i]; if (!u) continue;
+    const atk = effAtk(side, i), target = foeSide.beds[i];
+    if (target){
+      target.hp -= atk;
+      log(`${who} ${u.emoji} ${u.name} strikes ${target.name} for ${atk}.`);
+      beep(300, 0.1);
+      if (target.thorns){ u.hp -= target.thorns; log(`${target.name}'s thorns prick back for ${target.thorns}.`); }
+      if (target.hp <= 0){ foeSide.beds[i] = null; log(`${target.name} is composted. 🌿`); }
+      if (u.hp <= 0){ side.beds[i] = null; log(`${u.name} wilts away.`); }
+    } else if (atk > 0){
+      foeSide.hp -= atk;
+      log(`${who} ${u.emoji} ${u.name} lashes the ${BED_NAMES[i]} path for ${atk} hero damage!`);
+      beep(240, 0.14);
+    }
+    render();
+    // flash the struck bed (or hero) so each blow is easy to follow
+    const struck = target
+      ? document.querySelector(`.bed[data-side="${foeSide === S.foe ? "foe" : "you"}"][data-bed="${i}"]`)
+      : $(foeSide === S.foe ? "enemyhero" : "playerhero");
+    if (struck) struck.classList.add("hit");
+    if (checkEnd()) return true;
+    await sleep(480);
+  }
+  return checkEnd();
+}
+function checkEnd(){
+  if (S.over) return true;
+  if (S.foe.hp <= 0) return endGame(true, "Madame Bramble's beds lie in ruins. The golden watering can is yours!");
+  if (S.you.hp <= 0) return endGame(false, "Your garden is overrun. Madame Bramble keeps the golden watering can… this time.");
+  return false;
+}
+function endGame(won, text){
+  S.over = true; S.busy = false;
+  $("endemoji").textContent = won ? "🏆🌻" : "🦉🍂";
+  $("endtitle").innerHTML = won ? `Vic<span class="g">tory!</span>` : `Def<span class="g">eat</span>`;
+  $("endtext").textContent = `${text} Final HP — You ${Math.max(0, S.you.hp)} · Madame Bramble ${Math.max(0, S.foe.hp)} (round ${Math.min(S.round, MAX_ROUND)}).`;
+  $("endcard").classList.remove("hidden");
+  beep(won ? 1046 : 196, 0.35);
+  render(); return true;
+}
+
+// ---------- Madame Bramble's AI ----------
+function foePlan(){
+  // Decide her headline move for the Intent banner and her turn.
+  const sun = Math.min(6, 2 + S.round) + S.foe.bonusNext;
+  const affordable = S.foe.hand.map((id, i) => ({ id, i, c: CARDS[id] })).filter(x => x.c.cost <= sun);
+  const plants = affordable.filter(x => x.c.type === "plant" && S.foe.beds.some(b => !b))
+    .sort((a, b) => (b.c.atk + b.c.hp) - (a.c.atk + a.c.hp));
+  if (plants.length) return { kind:"plant", ...plants[0] };
+  const spells = affordable.filter(x => x.c.type === "spell");
+  if (spells.length) return { kind:"spell", ...spells[0] };
+  return null;
+}
+function updateIntent(){
+  const plan = foePlan();
+  S.intent = !plan ? "she tends her beds and waits…"
+    : plan.kind === "plant" ? `plant ${plan.c.emoji} ${plan.c.name} (${plan.c.cost}☀)`
+    : `cast ${plan.c.emoji} ${plan.c.name} (${plan.c.cost}☀)`;
+}
+async function foeTurn(){
+  S.foe.maxSun = Math.min(6, 2 + S.round);
+  S.foe.sun = S.foe.maxSun + S.foe.bonusNext; S.foe.bonusNext = 0;
+  drawCard(S.foe);
+  let guard = 0;
+  while (guard++ < 6){
+    const affordable = S.foe.hand.map((id, i) => ({ id, i, c: CARDS[id] })).filter(x => x.c.cost <= S.foe.sun);
+    if (!affordable.length) break;
+    // Shears a fat target, rains when hurt, pollen when planted up.
+    const shears = affordable.find(x => x.c.spell === "shears" &&
+      S.you.beds.some(u => u && u.hp <= 4 && effAtk(S.you, S.you.beds.indexOf(u)) >= 3));
+    const rain = affordable.find(x => x.c.spell === "rain" &&
+      (S.foe.hp <= 14 || S.foe.beds.some(u => u && u.hp <= u.maxHp - 3)));
+    const pollen = affordable.find(x => x.c.spell === "pollen" && S.foe.beds.filter(Boolean).length >= 2);
+    const shade = affordable.find(x => x.c.spell === "shade" &&
+      S.you.beds.some((u, i) => u && effAtk(S.you, i) >= 4));
+    const seeds = affordable.find(x => x.c.spell === "draw" && S.foe.hand.length <= 3);
+    const spellPick = shears || rain || pollen || shade || seeds;
+    const plants = affordable.filter(x => x.c.type === "plant")
+      .sort((a, b) => (b.c.atk + b.c.hp) - (a.c.atk + a.c.hp));
+    const emptyBeds = [0,1,2].filter(i => !S.foe.beds[i]);
+    if (plants.length && emptyBeds.length && (!spellPick || plants[0].c.cost >= 3)){
+      // Plant opposite your strongest plant; prefer a companion neighbour.
+      let bed = emptyBeds[0], best = -1;
+      for (const i of emptyBeds){
+        let score = S.you.beds[i] ? effAtk(S.you, i) : 0;
+        if ([i-1, i+1].some(j => S.foe.beds[j] && S.foe.beds[j].id === plants[0].id)) score += 3;
+        if (score > best){ best = score; bed = i; }
+      }
+      plantCard(S.foe, plants[0].i, bed, "Madame Bramble");
+    } else if (spellPick){
+      let target = -1;
+      if (spellPick.c.spell === "shears"){
+        let bestHp = 99;
+        S.you.beds.forEach((u, i) => { if (u && u.hp < bestHp){ bestHp = u.hp; target = i; } });
+        if (target < 0) break;
+      }
+      castSpell(S.foe, S.you, spellPick.i, target, "Madame Bramble");
+    } else break;
+    render(); await sleep(520);
+    if (checkEnd()) return true;
+  }
+  log("Madame Bramble's plants attack!");
+  render(); await sleep(420);
+  return attackPhase(S.foe, S.you, "Madame Bramble's");
+}
+
+// ---------- turn flow ----------
+function startPlayerRound(first){
+  S.you.maxSun = Math.min(6, 2 + S.round);
+  S.you.sun = S.you.maxSun + S.you.bonusNext; S.you.bonusNext = 0;
+  if (!first) drawCard(S.you);
+  S.selected = -1;
+  updateIntent();
+  if (!first) log(`Round ${S.round}: fresh sunlight (${S.you.sun}☀). Your move, gardener.`);
+}
+async function endTurn(){
+  if (S.busy || S.over) return;
+  S.busy = true; S.selected = -1;
+  log("Your plants attack!");
+  render(); await sleep(420);
+  if (await attackPhase(S.you, S.foe, "Your")) return;
+  if (await foeTurn()) return;
+  S.round++;
+  if (S.round > MAX_ROUND){
+    S.busy = false;
+    if (S.you.hp === S.foe.hp) return endGame(true, "Fourteen rounds and dead level — the judges award the can to the challenger!");
+    return endGame(S.you.hp > S.foe.hp,
+      `Fourteen rounds are done. ${S.you.hp > S.foe.hp ? "Your garden stands taller." : "Her garden stands taller."}`);
+  }
+  S.busy = false;
+  startPlayerRound(false);
+  render();
+}
+
+// ---------- screenshot staging (?shot=) ----------
+function stageShot(kind){
+  freshState();
+  if (kind === "start"){ render(); return; }              // title overlay stays up
+  $("title").classList.add("hidden");
+  if (kind === "play"){
+    S.round = 5; S.you.hp = 19; S.foe.hp = 17;
+    S.you.beds = [makeUnit("rose"), makeUnit("sunflower"), null];
+    S.you.beds[0].hp = 4;
+    S.foe.beds = [makeUnit("fern"), makeUnit("prickle"), makeUnit("fern")];
+    S.foe.beds[1].hp = 3;
+    S.you.hand = ["mint", "rain", "shears", "orchid", "pollen"];
+    S.you.maxSun = 5; S.you.sun = 4;
+    S.foe.hand = ["fern", "seeds", "mint"];
+    S.intent = "plant 🌿 Old Fern (3☀)";
+    log("Round 5: your Rose Duelist holds the West bed — Madame Bramble eyes the East.");
+    render(); return;
+  }
+  if (kind === "win" || kind === "loss"){
+    S.round = 11;
+    S.you.beds = [makeUnit("treant"), makeUnit("rose"), makeUnit("sunflower")];
+    S.foe.beds = [null, makeUnit("prickle"), null];
+    S.you.hand = ["mint", "rain", "seeds"];
+    if (kind === "win"){ S.you.hp = 14; S.foe.hp = 0;
+      endGame(true, "Madame Bramble's beds lie in ruins. The golden watering can is yours!");
+    } else { S.you.hp = 0; S.foe.hp = 9;
+      endGame(false, "Your garden is overrun. Madame Bramble keeps the golden watering can… this time.");
+    }
+    render(); return;
+  }
+  render();
+}
+
+// ---------- wiring ----------
+$("beginbtn").addEventListener("click", () => { $("title").classList.add("hidden"); beep(784, 0.15);
+  log("Round 1: 3☀ of sunlight. Plant something lovely."); render(); });
+$("againbtn").addEventListener("click", () => { $("endcard").classList.add("hidden"); freshState();
+  log("A fresh duel! Round 1: 3☀ of sunlight."); render(); });
+$("restartbtn").addEventListener("click", () => { $("endcard").classList.add("hidden");
+  $("title").classList.add("hidden"); freshState(); log("Restarted. Round 1: 3☀ of sunlight."); render(); });
+$("soundbtn").addEventListener("click", () => { soundOn = !soundOn;
+  $("soundbtn").textContent = soundOn ? "🔊 Sound" : "🔇 Muted"; if (soundOn) beep(880, 0.08); });
+$("endturn").addEventListener("click", endTurn);
+document.addEventListener("keydown", e => {
+  if (!$("title").classList.contains("hidden")){ if (e.key === "Enter") $("beginbtn").click(); return; }
+  if (e.key >= "1" && e.key <= "7") selectCard(parseInt(e.key, 10) - 1);
+  else if (e.key === "Enter") endTurn();
+  else {
+    const bed = { q:0, w:1, e:2 }[e.key.toLowerCase()];
+    if (bed !== undefined && S.selected >= 0){
+      const c = CARDS[S.you.hand[S.selected]];
+      clickBed(c && c.spell === "shears" ? "foe" : "you", bed);
+    }
+  }
+});
+
+const shot = params.get("shot");
+if (shot) stageShot(shot);
+else { freshState(); render(); }
+</script>
+</body>
+</html>
